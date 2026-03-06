@@ -80,12 +80,18 @@ INDEX_TO_POS = {
 # ==================== POMOCNÉ FUNKCE ====================
 
 def distance(idx1, idx2):
-    """Vzdálenost dvou buněk podle souřadnicového systému."""
+    """Vzdálenost dvou buněk podle správného hexagonálního vzorce."""
     x1, y1 = INDEX_TO_POS[idx1]
     x2, y2 = INDEX_TO_POS[idx2]
-    return (abs(x1 - x2) + abs(y1 - y2)) // 2
+    dx = x1 - x2
+    dy = y1 - y2
+    # Převod na krychlové souřadnice (všechny body mají x+y sudé)
+    du = (dx + dy) // 2
+    dv = (dx - dy) // 2
+    dw = -dx
+    return (abs(du) + abs(dv) + abs(dw)) // 2
 
-# Předpočítání sousedů (vzdálenost 1)
+# Předpočítání sousedů (vzdálenost 1) – nyní se správnou distancí
 _neighbors = {i: [] for i in range(BOARD_SIZE)}
 for i in range(BOARD_SIZE):
     for j in range(i + 1, BOARD_SIZE):
@@ -108,7 +114,6 @@ def apply_move(board, start, target, player):
     """
     Provede tah na desce (modifikuje board).
     Předpokládá, že tah je legální.
-    Vrací True (pro jednotné použití).
     """
     d = distance(start, target)
     if d == 1:          # expanze
@@ -155,11 +160,9 @@ def process_command(cmd, args, board):
         return str(distance(idx1, idx2)), False, board
 
     elif cmd == "play_move":
-        # args[0] by měl být JSON řetězec jako "[37,60]"
         move_str = args[0].strip()
         start, target = json.loads(move_str)
 
-        # Základní kontroly legálnosti
         if not (0 <= start < BOARD_SIZE and 0 <= target < BOARD_SIZE):
             return "false", False, board
         if board[start] not in (1, 2):
@@ -170,14 +173,10 @@ def process_command(cmd, args, board):
         if d not in (1, 2):
             return "false", False, board
 
-        # Provedeme tah (modifikujeme kopii?)
-        # Protože měníme board, musíme pracovat s kopií? V tomto režimu přímo modifikujeme.
-        # Pro interaktivní režim chceme změnit globální board. Zde předáme board a ten se změní.
-        new_board = board[:]  # vytvoříme kopii pro případ, že bychom chtěli zachovat původní?
-        # Ale podle zadání máme měnit stav. Pro jednoduchost modifikujeme přímo předaný seznam.
-        # Abychom zachovali čistotu, vrátíme nový board.
-        apply_move(board, start, target, board[start])
-        return "true", False, board
+        # Provedeme tah na kopii a vrátíme nový stav
+        new_board = board[:]
+        apply_move(new_board, start, target, board[start])
+        return "true", False, new_board
 
     elif cmd == "board_state":
         return json.dumps(board), False, board
@@ -221,13 +220,12 @@ def process_command(cmd, args, board):
             return json.dumps([-1, -1]), False, board
 
     else:
-        # Neznámý příkaz – podle zadání se nic nevypisuje? Ale raději mlčky ignorujeme.
         return None, False, board
 
 # ==================== HLAVNÍ SMYČKA ====================
 
 def main():
-    board = INITIAL_BOARD[:]  # aktuální stav hry
+    board = INITIAL_BOARD[:]
 
     # Pokud jsou zadány argumenty příkazové řádky, zpracujeme je jako jeden příkaz a skončíme
     if len(sys.argv) > 1:
@@ -240,36 +238,25 @@ def main():
 
     # Jinak interaktivní režim – čteme řádky ze stdin
     while True:
-        line = sys.stdin.readline()
-        if not line:
-            break
-        line = line.strip()
-        if not line:
-            continue
+        try:
+            line = sys.stdin.readline()
+            if not line:
+                break
+            line = line.strip()
+            if not line:
+                continue
 
-        parts = line.split(maxsplit=1)
-        cmd = parts[0]
-        args = []
-        if len(parts) > 1:
-            # Pro jednoduchost rozdělíme argumenty mezerou, ale play_move má jeden argument s mezerami?
-            # Ve skutečnosti příkazy jako "play_move [37,60]" mají jeden argument, který obsahuje mezeru? Ne, je to bez mezery.
-            # "distance_between 0 1" má dva argumenty oddělené mezerou.
-            # Zde používáme maxsplit=1, takže args[0] je celý zbytek řádku.
-            # To funguje pro play_move, ale pro distance_between by to dalo "0 1" jako jeden string.
-            # Musíme parsovat podle toho, co příkaz očekává.
-            # Jednodušší: použijeme split() bez maxsplit a první slovo je příkaz, zbytek jsou argumenty.
-            # Předěláme:
-
-            # Lepší: rozdělíme na všechna slova
             tokens = line.split()
             cmd = tokens[0]
             args = tokens[1:]
 
-        output, should_exit, new_board = process_command(cmd, args, board)
-        if output is not None:
-            print(output, flush=True)
-        board = new_board
-        if should_exit:
+            output, should_exit, new_board = process_command(cmd, args, board)
+            if output is not None:
+                print(output, flush=True)
+            board = new_board
+            if should_exit:
+                break
+        except (KeyboardInterrupt, EOFError):
             break
 
 if __name__ == "__main__":
