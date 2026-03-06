@@ -85,13 +85,13 @@ def distance(idx1, idx2):
     x2, y2 = INDEX_TO_POS[idx2]
     dx = x1 - x2
     dy = y1 - y2
-    # Převod na krychlové souřadnice (všechny body mají x+y sudé)
+    # Převod na krychlové souřadnice
     du = (dx + dy) // 2
     dv = (dx - dy) // 2
     dw = -dx
     return (abs(du) + abs(dv) + abs(dw)) // 2
 
-# Předpočítání sousedů (vzdálenost 1) – nyní se správnou distancí
+# Předpočítání sousedů (vzdálenost 1)
 _neighbors = {i: [] for i in range(BOARD_SIZE)}
 for i in range(BOARD_SIZE):
     for j in range(i + 1, BOARD_SIZE):
@@ -148,12 +148,12 @@ def process_command(cmd, args, board):
         return None, True, board
 
     elif cmd == "get_name":
-        return "PETR_NOVAK", False, board
+        return "JOHN_DOE", False, board
 
     elif cmd == "index_to_position":
         idx = int(args[0])
-        pos = INDEX_TO_POS[idx]
-        return json.dumps([pos[0], pos[1]]), False, board
+        x, y = INDEX_TO_POS[idx]
+        return f"[{x},{y}]", False, board
 
     elif cmd == "distance_between":
         idx1, idx2 = map(int, args[:2])
@@ -179,7 +179,7 @@ def process_command(cmd, args, board):
         return "true", False, new_board
 
     elif cmd == "board_state":
-        return json.dumps(board), False, board
+        return json.dumps(board, separators=(',', ':')), False, board
 
     elif cmd == "game_over":
         if any(cell == 0 for cell in board):
@@ -215,28 +215,23 @@ def process_command(cmd, args, board):
                                 best_move = (start, target)
 
         if best_move:
-            return json.dumps(list(best_move)), False, board
+            # Provedeme tah na aktuální desce (protože "odehrání")
+            new_board = board[:]
+            apply_move(new_board, best_move[0], best_move[1], player)
+            return f"[{best_move[0]},{best_move[1]}]", False, new_board
         else:
-            return json.dumps([-1, -1]), False, board
+            # Žádný tah – to by nemělo nastat, ale pro jistotu
+            return "[-1,-1]", False, board
 
     else:
+        # Neznámý příkaz – mlčky ignorujeme (nic nevracíme)
         return None, False, board
 
-# ==================== HLAVNÍ SMYČKA ====================
+# ==================== HLAVNÍ SMYČKA (interaktivní) ====================
 
 def main():
     board = INITIAL_BOARD[:]
 
-    # Pokud jsou zadány argumenty příkazové řádky, zpracujeme je jako jeden příkaz a skončíme
-    if len(sys.argv) > 1:
-        cmd = sys.argv[1]
-        args = sys.argv[2:]
-        output, should_exit, new_board = process_command(cmd, args, board)
-        if output is not None:
-            print(output, flush=True)
-        return
-
-    # Jinak interaktivní režim – čteme řádky ze stdin
     while True:
         try:
             line = sys.stdin.readline()
